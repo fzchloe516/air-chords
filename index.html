@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#120d0a">
+<title>Gesture Synth</title>
+
+<!-- Libraries from a CDN (needs internet) -->
+<!-- MediaPipe Hands: finds hands and fingers in the webcam picture -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<!-- Tone.js: makes the synth sound -->
+<script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script>
+
+<style>
+  /* ---------- Colours (change these to restyle everything) ---------- */
+  :root {
+    --bg: #120d0a;          /* dark warm background */
+    --main: #ffcf86;        /* warm gold */
+    --second: #ff9e7a;      /* soft peach */
+    --text: #fff4e6;        /* creamy white */
+  }
+  /* Christmas theme: turned on by adding class="xmas" to <body> */
+  body.xmas {
+    --bg: #0c120d;
+    --main: #ffd36b;        /* warm gold */
+    --second: #ff4d5e;      /* Christmas red */
+    --third: #3ddc84;       /* Christmas green */
+  }
+
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+
+  /* The canvas fills the whole screen; we draw the video + dots on it */
+  #stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  video { display: none; } /* hidden: we draw it on the canvas instead */
+
+  /* Big chord name at the top */
+  #chord {
+    position: fixed; top: 4vh; left: 0; right: 0; text-align: center;
+    font-size: 15vh; font-weight: 700; letter-spacing: 0.02em;
+    color: var(--main);
+    text-shadow: 0 0 20px var(--main), 0 0 50px var(--second);
+    transition: opacity 0.4s, transform 0.1s;
+    pointer-events: none;
+  }
+  #chord.off { opacity: 0.25; transform: scale(0.95); }
+  body.xmas #chord { text-shadow: 0 0 18px var(--second), 0 0 50px var(--third); }
+
+  /* Note list on the left side */
+  #scale {
+    position: fixed; left: 2.5vw; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; gap: 0.6vh;
+    pointer-events: none;
+  }
+  #scale div {
+    height: 8.5vh; padding: 0 2vh; border-radius: 5vh;
+    display: flex; align-items: center; gap: 1.5vh;
+    font-size: 3.6vh; font-weight: 600;
+    background: rgba(255,255,255,0.06);
+    border: 2px solid rgba(255,255,255,0.15);
+    transition: all 0.08s;
+  }
+  #scale div.on {
+    background: var(--main); color: var(--bg); border-color: var(--main);
+    box-shadow: 0 0 25px var(--main);
+    transform: scale(1.08);
+  }
+  #scale small { font-size: 1.9vh; font-weight: 400; opacity: 0.8; }
+  body.xmas #scale div.on { background: var(--second); border-color: var(--second); color: #fff; box-shadow: 0 0 25px var(--second); }
+
+  /* Little help box bottom-right */
+  #help {
+    position: fixed; right: 2vw; bottom: 2vh; padding: 12px 16px;
+    background: rgba(0,0,0,0.45); border-radius: 14px; font-size: 14px; line-height: 1.6;
+    border: 1px solid rgba(255,255,255,0.12); pointer-events: none;
+  }
+  #help b { color: var(--main); }
+  #help .active { color: var(--bg); background: var(--main); border-radius: 6px; padding: 0 4px; }
+  body.xmas #help .active { background: var(--third); }
+
+  /* Theme toggle top-right */
+  /* Key picker at the bottom left */
+  #keyBox {
+    position: fixed; left: 2.5vw; bottom: 2vh; z-index: 5;
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px; border-radius: 30px;
+    background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.12);
+  }
+  #keyLabel { color: var(--main); font-weight: 700; font-size: 18px; white-space: nowrap; }
+  #keyBar { display: flex; gap: 4px; }
+  #keyBar button {
+    width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+    font-size: 12px; font-weight: 600; color: var(--text);
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2);
+  }
+  #keyBar button:hover { border-color: var(--main); }
+  #keyBar button.on { background: var(--main); color: var(--bg); border-color: var(--main); }
+  body.xmas #keyBar button.on { background: var(--second); color: #fff; border-color: var(--second); }
+
+  /* Sound picker under the theme button */
+  #soundBox { position: fixed; right: 2vw; top: calc(2vh + 46px); z-index: 5; display: flex; gap: 6px; }
+  #soundBox button {
+    padding: 7px 14px; border-radius: 20px; cursor: pointer; font-size: 14px;
+    background: rgba(0,0,0,0.5); color: var(--text); border: 1px solid rgba(255,255,255,0.25);
+  }
+  #soundBox button.on { background: var(--main); color: var(--bg); border-color: var(--main); }
+  body.xmas #soundBox button.on { background: var(--second); color: #fff; border-color: var(--second); }
+
+  #themeBtn {
+    position: fixed; right: 2vw; top: 2vh; z-index: 5;
+    padding: 8px 14px; border-radius: 20px; cursor: pointer; font-size: 14px;
+    background: rgba(0,0,0,0.5); color: var(--text);
+    border: 1px solid var(--main);
+  }
+
+  /* Start screen (shown first, hidden after clicking Start) */
+  #startScreen {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    background: radial-gradient(circle at center, #2a1c12 0%, var(--bg) 70%);
+    text-align: center; padding: 20px;
+  }
+  #startScreen h1 { font-size: 48px; margin: 0; color: var(--main); text-shadow: 0 0 25px var(--main); }
+  #startScreen p { max-width: 520px; opacity: 0.85; line-height: 1.5; margin: 0; }
+  #startBtn {
+    font-size: 26px; padding: 16px 48px; border-radius: 40px; cursor: pointer;
+    background: var(--main); color: var(--bg); border: none; font-weight: 700;
+    box-shadow: 0 0 30px var(--main);
+  }
+  #startBtn:disabled { opacity: 0.5; cursor: wait; }
+  #status { min-height: 1.5em; color: var(--second); }
+
+  /* ---------- Phones and small screens ---------- */
+  html, body { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  @media (max-width: 820px), (max-height: 500px) {
+    #chord { font-size: 11vmin; top: 2vh; }
+    #scale { left: 2vw; gap: 0.5vh; }
+    #scale div { height: 6vmin; min-height: 30px; padding: 0 1.4vmin; font-size: max(14px, 3vmin); }
+    #help { display: none; }                       /* not enough room on a phone */
+    #keyBox { left: 2vw; right: 2vw; bottom: max(1.5vh, env(safe-area-inset-bottom)); flex-wrap: wrap; justify-content: center; border-radius: 18px; }
+    #keyBar { flex-wrap: wrap; justify-content: center; }
+    #keyBar button { width: 38px; height: 38px; }  /* big enough for a finger */
+    #themeBtn, #soundBox button { font-size: 13px; padding: 7px 11px; }
+    #themeBtn { top: max(1.5vh, env(safe-area-inset-top)); }
+    #startScreen h1 { font-size: 36px; }
+    #startBtn { font-size: 24px; padding: 18px 56px; }
+  }
+</style>
+</head>
+<body>
+
+<video id="video" playsinline muted></video>
+<canvas id="stage"></canvas>
+
+<div id="chord" class="off">♪</div>
+<div id="scale"></div>
+<div id="help">
+  <b>Left hand</b>: show a number sign 1–7 to pick the note<br>
+  <b>Right hand</b>: pinch thumb with…<br>
+  <span id="h-major">index = major</span> &nbsp;·&nbsp; <span id="h-minor">middle = minor</span><br>
+  <span id="h-7">ring = 7th</span> &nbsp;·&nbsp; <span id="h-maj7">pinky = maj7</span>
+</div>
+<div id="keyBox"><span id="keyLabel">1 = C</span><div id="keyBar"></div></div>
+<div id="soundBox">
+  <button data-sound="guitar" class="on">🎸 吉他</button>
+  <button data-sound="pad">✨ 氛围</button>
+</div>
+<button id="themeBtn">🎄 Christmas colours</button>
+
+<div id="startScreen">
+  <h1>Gesture Synth</h1>
+  <p>Your <b>left hand</b> shows a number sign 1–7 to pick the note (1 = C … 7 = B).<br>
+     Your <b>right hand</b> pinches to play a chord. Let go and it fades away.</p>
+  <button id="startBtn">Start</button>
+  <div id="status"></div>
+</div>
+
+<script>
+// =====================================================================
+// 1. MUSIC SETTINGS
+// =====================================================================
+
+// The 12 keys you can choose (buttons at the bottom of the screen)
+const KEYS = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+// Note names: flat keys use flats (Bb), the others use sharps (F#)
+const SHARP_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const FLAT_NAMES  = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+// A major scale = these steps (in semitones) above the key note: 1 2 3 4 5 6 7
+const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11];
+
+let keySemi = 0; // chosen key: 0 = C, 2 = D, 7 = G …
+
+// Build the 7 notes of the chosen key. "semi" = semitones above C (0..11).
+function buildScale() {
+  const names = KEYS[keySemi].includes("b") || KEYS[keySemi] === "F" ? FLAT_NAMES : SHARP_NAMES;
+  return MAJOR_STEPS.map(step => {
+    const semi = (keySemi + step) % 12;
+    return { name: names[semi], semi };
+  });
+}
+let SCALE = buildScale(); // 1 = C, 2 = D, … in C major to start
+
+// Chord types: which finger touches the thumb, the notes (in semitones
+// above the root), and what we add to the name (e.g. "E" + "m" = "Em").
+const CHORDS = {
+  major: { tip: 8,  intervals: [0, 4, 7],     suffix: ""     }, // index finger
+  minor: { tip: 12, intervals: [0, 3, 7],     suffix: "m"    }, // middle finger
+  "7":   { tip: 16, intervals: [0, 4, 7, 10], suffix: "7"    }, // ring finger
+  maj7:  { tip: 20, intervals: [0, 4, 7, 11], suffix: "maj7" }  // pinky
+};
+
+// =====================================================================
+// 2. THE SOUND: two instruments to choose from
+//    "pad"    = warm, airy, dreamy pad that holds while you pinch
+//    "guitar" = warm, close steel-string guitar playing full chords (default)
+// =====================================================================
+// Real recorded acoustic guitar notes (free samples from the
+// "tonejs-instruments" project). We load one note every 3 semitones;
+// Tone.Sampler bends them to fill in the notes in between.
+const GUITAR_URL = "https://cdn.jsdelivr.net/gh/nbrosowsky/tonejs-instruments@master/samples/guitar-acoustic/";
+const GUITAR_SAMPLES = {
+  "E2": "E2.mp3", "G2": "G2.mp3", "A#2": "As2.mp3",
+  "C#3": "Cs3.mp3", "E3": "E3.mp3", "G3": "G3.mp3", "A#3": "As3.mp3",
+  "C#4": "Cs4.mp3", "E4": "E4.mp3", "G4": "G4.mp3", "A#4": "As4.mp3", "C#5": "Cs5.mp3"
+};
+
+let pad, guitar;          // created after you click Start
+let guitarReady = false;
+let instrument = "guitar"; // which sound is in use
+let sounding = [];        // notes of the chord being played right now
+
+const ROLL = 0.012; // seconds between strings: so small it sounds like one chord
+
+async function setupSound() {
+  // Shared "space" for both sounds: echo -> big dreamy reverb
+  const reverb = new Tone.Reverb({ decay: 8, wet: 0.5 }).toDestination();
+  const echo = new Tone.FeedbackDelay({ delayTime: "4n.", feedback: 0.3, wet: 0.18 }).connect(reverb);
+
+  // ---- Ambient pad ----
+  // Soft filter that slowly opens and closes = gentle "breathing" movement
+  const filter = new Tone.Filter({ frequency: 1000, type: "lowpass", rolloff: -24 }).connect(echo);
+  new Tone.LFO({ frequency: 0.07, min: 650, max: 1500 }).connect(filter.frequency).start();
+  const chorus = new Tone.Chorus({ frequency: 0.4, delayTime: 4, depth: 0.6, wet: 0.5 }).connect(filter).start();
+
+  // One little synth per note ("voice"). If a note comes back while it is
+  // still fading, the same voice just swells up again: no clicks, and the
+  // number of voices can never pile up (this was a cause of freezing).
+  pad = new Tone.Volume(-22).connect(chorus); // quiet and gentle (closer to 0 = louder)
+
+  // ---- Warm, close acoustic guitar ----
+  // Small room (short, light reverb), like someone playing right next to you
+  const room = new Tone.Reverb({ decay: 1.2, wet: 0.14 }).toDestination();
+  // Round off the bright highs so it sounds mellow, not crisp
+  const mellow = new Tone.Filter({ frequency: 2600, type: "lowpass", rolloff: -12 }).connect(room);
+  // Fuller, woody low end; softer top
+  const eq = new Tone.EQ3({ low: 3, mid: 0, high: -5 }).connect(mellow);
+
+  guitar = new Tone.Sampler({
+    urls: GUITAR_SAMPLES,
+    baseUrl: GUITAR_URL,
+    attack: 0.012,        // takes the sharp edge off each pluck
+    release: 1.5,         // when the chord changes or you let go, it fades gently
+    onload: () => { guitarReady = true; }
+  }).connect(eq);
+  guitar.volume.value = -9;
+
+
+  // Wait for the guitar (about 3 MB) for up to 15 s. If it can't load,
+  // the pad still works.
+  try { await withTimeout(Tone.loaded(), 15000); } catch (err) { console.warn("Guitar not loaded:", err); }
+  if (!guitarReady) setInstrument("pad"); // no internet for samples: use the pad
+}
+
+const padVoices = {}; // note name -> its own synth
+function padVoice(note) {
+  if (!padVoices[note]) {
+    padVoices[note] = new Tone.Synth({
+      oscillator: { type: "fatsawtooth", count: 2, spread: 22 }, // rich, then softened by the filter
+      envelope: {
+        attack: 0.3,    // swells in gently but quickly
+        decay: 1,
+        sustain: 0.85,  // keeps holding while you pinch
+        release: 2.5    // long, soft fade when you let go
+      }
+    }).connect(pad);
+  }
+  return padVoices[note];
+}
+
+// Switch instruments (called by the sound buttons)
+function setInstrument(name) {
+  if (name === "guitar" && !guitarReady) return;
+  for (const n in padVoices) padVoices[n].triggerRelease();
+  if (guitar && guitarReady) guitar.releaseAll();
+  sounding = [];
+  lastKey = null;        // so the current pinch plays again on the new sound
+  instrument = name;
+  document.querySelectorAll("#soundBox button").forEach(b =>
+    b.classList.toggle("on", b.dataset.sound === name));
+}
+
+// Chord notes. Low root in the bass, then the chord tones packed close
+// together in the middle, so moving between chords is smooth.
+function chordNotes() {
+  const pc = SCALE[rootIndex].semi;                 // 0..11
+  let bass = 36 + pc;
+  if (bass < 40) bass += 12;                        // E2..D#3
+  const iv = CHORDS[chordType].intervals;
+  const notes = [bass];
+  if (instrument === "guitar") {
+    // Guitar-style shape: root, fifth, (7th or octave), third, high fifth
+    const shape = [7, iv[3] !== undefined ? iv[3] : 12, 12 + iv[1], 19];
+    for (const n of shape) notes.push(bass + n);
+  } else {
+    // Pad: every chord tone placed between G3 and F#4 (MIDI 55..66)
+    for (const n of iv) notes.push(55 + (((pc + n - 55) % 12) + 12) % 12);
+  }
+  return notes.map(m => Tone.Frequency(m, "midi").toNote());
+}
+
+// Move from the notes that are sounding to the new ones.
+// Notes shared by both chords keep holding (no gap, no click);
+// only the notes that change fade out / fade in.
+function changeNotes(newNotes) {
+  const now = Tone.now();
+  if (instrument === "pad") {
+    const leaving = sounding.filter(n => !newNotes.includes(n));
+    const arriving = newNotes.filter(n => !sounding.includes(n));
+    leaving.forEach(n => padVoice(n).triggerRelease(now));
+    arriving.forEach(n => padVoice(n).triggerAttack(n, now, 0.6));
+  } else {
+    // Guitar: let the old chord fade gently, then play the whole new chord
+    // at once (a tiny 12 ms roll so it sounds natural). It rings while you pinch.
+    guitar.releaseAll(now);
+    newNotes.forEach((note, i) => guitar.triggerAttack(note, now + i * ROLL, 0.4));
+  }
+  sounding = newNotes;
+}
+
+// =====================================================================
+// 3. PAGE ELEMENTS
+// =====================================================================
+const video = document.getElementById("video");
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+const chordEl = document.getElementById("chord");
+const scaleEl = document.getElementById("scale");
+const statusEl = document.getElementById("status");
+
+
+// Build the note list on the left: "1 C", "2 D", … "7 B"
+const noteDivs = [];
+for (let i = 0; i < 7; i++) {
+  const d = document.createElement("div");
+  scaleEl.appendChild(d);
+  noteDivs[i] = d;
+}
+function drawNoteList() {
+  noteDivs.forEach((d, i) => {
+    d.textContent = (i + 1) + " " + SCALE[i].name;
+  });
+}
+drawNoteList();
+
+// Key buttons at the bottom: click one to make "1" that note
+const keyBar = document.getElementById("keyBar");
+const keyButtons = KEYS.map((k, semi) => {
+  const b = document.createElement("button");
+  b.textContent = k;
+  b.onclick = () => {
+    keySemi = semi;
+    SCALE = buildScale();
+    drawNoteList();
+    keyButtons.forEach((other, j) => other.classList.toggle("on", j === semi));
+    document.getElementById("keyLabel").textContent = "1 = " + k;
+  };
+  keyBar.appendChild(b);
+  return b;
+});
+keyButtons[0].classList.add("on");
+
+// Make the canvas match the window size
+function resize() { canvas.width = innerWidth; canvas.height = innerHeight; }
+addEventListener("resize", resize);
+resize();
+
+// Sound buttons
+document.querySelectorAll("#soundBox button").forEach(b => {
+  b.onclick = () => setInstrument(b.dataset.sound);
+});
+
+// Theme toggle button
+const themeBtn = document.getElementById("themeBtn");
+themeBtn.onclick = () => {
+  document.body.classList.toggle("xmas");
+  const on = document.body.classList.contains("xmas");
+  themeBtn.textContent = on ? "✨ Cosy colours" : "🎄 Christmas colours";
+};
+
+// Read a colour from the CSS variables (so the canvas matches the theme)
+function cssColor(name) {
+  return getComputedStyle(document.body).getPropertyValue(name).trim();
+}
+
+// =====================================================================
+// 4. STATE (what is happening right now)
+// =====================================================================
+let rootIndex = 0;        // which note of SCALE is chosen (0 = C)
+let signCandidate = -1;   // the number sign we think we see (0..6)
+let signFrames = 0;       // how many frames in a row we've seen it
+let chordType = null;     // "major", "minor", "7", "maj7" or null
+let lastKey = null;      // the chord we played last (so we only change when needed)
+
+// =====================================================================
+// 5. HAND HELPERS
+// =====================================================================
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+// Which finger is pinching the thumb? Returns a chord type or null.
+// We compare against the hand's size so it works near or far from the camera.
+function detectPinch(hand) {
+  const handSize = dist(hand[0], hand[9]); // wrist to middle of palm
+  let best = null, bestRatio = Infinity;
+  for (const type in CHORDS) {
+    const ratio = dist(hand[4], hand[CHORDS[type].tip]) / handSize; // 4 = thumb tip
+    if (ratio < bestRatio) { bestRatio = ratio; best = type; }
+  }
+  // Start a pinch when fingers are close; only release when clearly apart.
+  // (Two different limits = no stuttering at the edge.)
+  const limit = chordType ? 0.45 : 0.36;
+  return bestRatio < limit ? best : null;
+}
+
+// Is a finger straight? Its tip is clearly farther from the wrist than its
+// middle joint. (Finger landmarks: tip, middle joint)
+function fingerUp(hand, tip, joint) {
+  return dist(hand[0], hand[tip]) > dist(hand[0], hand[joint]) * 1.15;
+}
+
+// Is the thumb sticking out? Its tip is away from the palm and from the
+// base of the index finger.
+function thumbOut(hand) {
+  const handSize = dist(hand[0], hand[9]);
+  return dist(hand[4], hand[17]) > dist(hand[3], hand[17]) && // tip farther out than its joint
+         dist(hand[4], hand[5]) / handSize > 0.5;             // not tucked against the index
+}
+
+// Read the left hand's number sign. Returns 0..6 (= notes 1..7), or -1.
+function readNumberSign(hand) {
+  const T = thumbOut(hand);
+  const I = fingerUp(hand, 8, 6);   // index
+  const M = fingerUp(hand, 12, 10); // middle
+  const R = fingerUp(hand, 16, 14); // ring
+  const P = fingerUp(hand, 20, 18); // pinky
+
+  if (T && P && !I && !M && !R) return 5;  // 6 = thumb + pinky 🤙
+  if (T && I && M && !R && !P) return 6;   // 7 = thumb + index + middle
+  if (I && !M && !R && !P) return 0;       // 1 = index
+  if (I && M && !R && !P) return 1;        // 2 = index + middle
+  if (I && M && R && !P) return 2;         // 3 = index + middle + ring
+  if (I && M && R && P) return T ? 4 : 3;  // 5 = all fingers, 4 = thumb tucked in
+  return -1;                               // fist or unclear: keep the last note
+}
+
+// =====================================================================
+// 6. PLAYING CHORDS
+// =====================================================================
+// Called every frame: start, change or stop the chord when needed
+function updateSound(newType) {
+  chordType = newType;
+  // A "key" describes the chord, e.g. "minor-4" (= Gm). Same key = nothing to do.
+  const newKey = chordType ? chordType + "-" + SCALE[rootIndex].semi : null;
+  if (newKey === lastKey) return;
+  lastKey = newKey;
+
+  if (chordType) {
+    // Glide to the new chord
+    changeNotes(chordNotes());
+    chordEl.textContent = SCALE[rootIndex].name + CHORDS[chordType].suffix;
+    chordEl.classList.remove("off");
+  } else {
+    changeNotes([]);              // let everything fade out gently
+    chordEl.classList.add("off"); // keep the name, but dim it while it fades
+  }
+
+  // Highlight the active line in the help box
+  for (const t in CHORDS) {
+    document.getElementById("h-" + t).classList.toggle("active", t === chordType);
+  }
+}
+
+// =====================================================================
+// 7. DRAWING
+// =====================================================================
+// The video is scaled to "cover" the screen. This tells us where it sits.
+function videoBox() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const s = Math.max(canvas.width / vw, canvas.height / vh);
+  const w = vw * s, h = vh * s;
+  return { x: (canvas.width - w) / 2, y: (canvas.height - h) / 2, w, h };
+}
+
+// Turn a MediaPipe point (0..1 in the camera image) into a screen point.
+// We flip x because the video is shown mirrored, like a real mirror.
+function toScreen(p, box) {
+  return { x: canvas.width - (box.x + p.x * box.w), y: box.y + p.y * box.h };
+}
+
+// Gentle snowflakes for the Christmas theme
+const snow = Array.from({ length: 70 }, () => ({
+  x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.5, s: 0.0005 + Math.random() * 0.0015
+}));
+function drawSnow() {
+  ctx.fillStyle = "rgba(255,255,255,0.7)";
+  for (const f of snow) {
+    f.y += f.s; if (f.y > 1) { f.y = 0; f.x = Math.random(); }
+    ctx.beginPath();
+    ctx.arc(f.x * canvas.width + Math.sin(f.y * 20) * 8, f.y * canvas.height, f.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// =====================================================================
+// 8. EVERY FRAME: MediaPipe gives us the hands -> we draw + make sound
+// =====================================================================
+function onResults(results) {
+  const box = videoBox();
+
+  // Draw the mirrored video
+  ctx.save();
+  ctx.translate(canvas.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, box.x, box.y, box.w, box.h);
+  ctx.restore();
+
+  // Darken it a little and add a soft warm glow from the centre
+  ctx.fillStyle = "rgba(10, 6, 4, 0.45)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const g = ctx.createRadialGradient(canvas.width / 2, canvas.height, 0, canvas.width / 2, canvas.height, canvas.height);
+  g.addColorStop(0, chordType ? "rgba(255,180,90,0.22)" : "rgba(255,180,90,0.08)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const xmas = document.body.classList.contains("xmas");
+  if (xmas) drawSnow();
+
+  // Work out which hand is which by SCREEN SIDE (not MediaPipe's
+  // "Left"/"Right" label, which is often flipped on mirrored video).
+  // Hand on the left of the screen = root hand. Right side = chord hand.
+  let leftHand = null, rightHand = null;
+  const hands = (results.multiHandLandmarks || []).map(h => ({
+    pts: h, sx: toScreen(h[0], box).x / canvas.width // wrist position, 0 = left edge
+  }));
+  if (hands.length >= 2) {
+    hands.sort((a, b) => a.sx - b.sx);
+    leftHand = hands[0].pts; rightHand = hands[1].pts;
+  } else if (hands.length === 1) {
+    if (hands[0].sx < 0.5) leftHand = hands[0].pts; else rightHand = hands[0].pts;
+  }
+
+  // LEFT hand: a number sign (1 to 7) picks the root note
+  if (leftHand) {
+    const sign = readNumberSign(leftHand); // 0..6, or -1 if unclear
+    if (sign === signCandidate) signFrames++; else { signCandidate = sign; signFrames = 0; }
+    // Switch once the same sign shows up 2 frames in a row: fast, but a
+    // single wobbly frame while your fingers move won't change the note
+    if (signCandidate >= 0 && signFrames >= 1) rootIndex = signCandidate;
+  }
+  noteDivs.forEach((d, i) => d.classList.toggle("on", i === rootIndex));
+
+  // RIGHT hand: pinch picks the chord type (no right hand = silence)
+  updateSound(rightHand ? detectPinch(rightHand) : null);
+
+  // Draw white glowing dots on the fingertips
+  const glow = xmas ? cssColor("--third") : cssColor("--main");
+  ctx.fillStyle = "#ffffff";
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = 18;
+  for (const h of hands) {
+    for (const i of [4, 8, 12, 16, 20]) { // fingertip landmark numbers
+      const p = toScreen(h.pts[i], box);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.shadowBlur = 0;
+}
+
+// =====================================================================
+// 9. START BUTTON: unlock audio, open the camera, load hand tracking
+// =====================================================================
+// Create the hand tracker (we may need to re-create it if it ever stalls)
+async function makeHands() {
+  const h = new Hands({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+  });
+  h.setOptions({
+    maxNumHands: 2,
+    modelComplexity: 0,    // 0 = the lighter, faster model (quicker reactions)
+    minDetectionConfidence: 0.6,
+    minTrackingConfidence: 0.5
+  });
+  h.onResults((results) => {
+    // If drawing ever fails, log it but keep going (never freeze)
+    try { onResults(results); } catch (err) { console.warn("Frame skipped:", err); }
+  });
+  await h.initialize();
+  return h;
+}
+
+// Wait for a promise, but give up after `ms` milliseconds
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
+}
+
+document.getElementById("startBtn").onclick = async (e) => {
+  e.target.disabled = true;
+  try {
+    statusEl.textContent = "Starting sound…";
+    await Tone.start();       // browsers only allow sound after a click
+
+    statusEl.textContent = "Loading guitar sounds…";
+    await setupSound();
+
+    statusEl.textContent = "Asking for your camera… (click Allow)";
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: 640, height: 480 } /* front camera; smaller picture = faster tracking */, audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    statusEl.textContent = "Loading hand tracking (first time can take ~10 seconds)…";
+    let hands = await makeHands();
+
+    document.getElementById("startScreen").style.display = "none";
+
+    // Phones: keep the screen from going to sleep while you play
+    try { if (navigator.wakeLock) await navigator.wakeLock.request("screen"); } catch (_) {}
+
+    // Send each video frame to MediaPipe, forever.
+    // Safety nets so it never gets stuck:
+    //  - if one frame fails, we just try the next one
+    //  - if the tracker hangs for 3 seconds, we restart it
+    async function loop() {
+      try {
+        if (video.readyState >= 2) await withTimeout(hands.send({ image: video }), 3000);
+      } catch (err) {
+        console.warn("Hand tracking hiccup:", err.message);
+        if (err.message === "timeout") {
+          try { hands.close(); } catch (_) {}
+          hands = await makeHands();
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+    loop();
+  } catch (err) {
+    console.error(err);
+    e.target.disabled = false;
+    statusEl.innerHTML = "Something went wrong: " + err.message +
+      "<br>If the camera was blocked, check the camera icon in the address bar," +
+      "<br>or open this page through a local server (see the instructions).";
+  }
+};
+
+// Browsers sometimes pause sound when you switch tabs; wake it up again
+document.addEventListener("visibilitychange", () => { if (!document.hidden) Tone.start(); });
+document.addEventListener("pointerdown", () => Tone.start());
+</script>
+</body>
+</html>
