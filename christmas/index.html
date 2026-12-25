@@ -17,7 +17,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%}
 #gl{pointer-events:none}
 #fx{touch-action:none;cursor:grab}
 h1{position:fixed;right:7vw;top:29vh;margin:0;font:400 clamp(52px,6.6vw,104px)/1.02 var(--title);pointer-events:none;transition:opacity .8s}
-.open h1{opacity:0}
+.open h1,body:has(#card:not([hidden])) h1{opacity:0}
 .open #msg[data-k=hint]{display:none}
 button{font:600 15px var(--text);color:var(--cream);cursor:pointer;min-height:44px;border:1px solid #ffeccb44;border-radius:22px;background:#0b1238cc;padding:0 18px;white-space:nowrap}
 button:hover{border-color:var(--cream)}
@@ -45,11 +45,9 @@ footer>*{pointer-events:auto}
 #msg:empty{display:none}
 [hidden]{display:none!important}
 /* 放大后的祝福 */
-#card{position:fixed;inset:0;margin:auto;width:min(86vw,500px);height:fit-content;padding:46px 34px 26px;border-radius:6px;background:#fff6e3;color:#33200f;text-align:center;box-shadow:0 0 90px #ffcf7a88,0 30px 70px #0009}
+#card{position:fixed;inset:0;margin:auto;width:min(86vw,500px);height:fit-content;padding:54px 38px;cursor:pointer;border-radius:6px;background:#fff6e3;color:#33200f;text-align:center;box-shadow:0 0 90px #ffcf7a88,0 30px 70px #0009}
 #card::before{content:"";position:absolute;inset:10px;border:1px solid #c79a4d;border-radius:3px;pointer-events:none}
-#wish{margin:0 0 26px;font:400 clamp(27px,5.4vw,37px)/1.25 var(--title);text-wrap:balance}
-#card button{position:relative;background:none;color:#7a1520;border-color:#7a152055}
-#card button:hover{border-color:#7a1520}
+#wish{margin:0;font:400 clamp(27px,5.4vw,37px)/1.25 var(--title);text-wrap:balance}
 @media(max-aspect-ratio:1/1){
   h1{left:0;right:0;top:124px;text-align:center;font-size:clamp(38px,11vw,72px)}
   h1 br{display:none}
@@ -75,7 +73,7 @@ footer>*{pointer-events:auto}
   <div id="acts"><button id="fist"></button><button id="palm"></button><button id="pinch"></button></div>
 </footer>
 <section id="card" role="dialog" aria-labelledby="wish" hidden>
-  <p id="wish" lang="en" aria-live="polite"></p><button id="again"></button> <button id="close"></button>
+  <p id="wish" lang="en" aria-live="polite"></p>
 </section>
 
 <script>
@@ -123,12 +121,12 @@ const WISHES = [
 // ===== 界面文字：中文 / 英文 =====
 const TEXT = {
   zh: { go: "打开摄像头，用手玩", loading: "正在准备手势识别…", fist: "✊ 变成树", palm: "🖐 散开", pinch: "🤏 看祝福", on: "音乐：开", off: "音乐：关",
-    lang: "EN", again: "再拆一封", close: "收好", yes: "看到手了", no: "没看到手", hint: "握拳变成圣诞树，张开手散开，捏手指打开一封信。左右挥手可以转动。",
+    lang: "EN", yes: "看到手了", no: "没看到手", hint: "握拳变成圣诞树，张开手散开，捏手指打开一封信。左右挥手可以转动。",
     first: "第一次要下载识别工具，可能要等十几秒。", denied: "摄像头没有打开。请点网址栏旁边的摄像头图标，选“允许”，再试一次。下面三个按钮不用摄像头也能玩。",
     blocked: "这个页面不能用摄像头。请下载网页文件，用 Chrome 打开。下面三个按钮在这里也能玩。", none: "没有找到摄像头。下面三个按钮不用摄像头也能玩。",
     net: "手势识别没有下载成功。请检查网络，再试一次。" },
   en: { go: "Use my camera", loading: "Getting hand tracking ready…", fist: "✊ Tree", palm: "🖐 Scatter", pinch: "🤏 Wish", on: "Music on", off: "Music off",
-    lang: "中文", again: "Open another", close: "Keep it", yes: "Hand in view", no: "No hand", hint: "Make a fist to form the tree, open your hand to scatter it, pinch to open a letter. Wave to turn.",
+    lang: "中文", yes: "Hand in view", no: "No hand", hint: "Make a fist to form the tree, open your hand to scatter it, pinch to open a letter. Wave to turn.",
     first: "The first time, this downloads the hand tracker and can take a little while.", denied: "The camera is off. Click the camera icon by the address bar, choose Allow, and try again. The three buttons work without it.",
     blocked: "This page can't use a camera. Download the file and open it in Chrome. The three buttons still work here.", none: "No camera found. The three buttons work without it.",
     net: "Hand tracking didn't download. Check your connection and try again." }
@@ -140,7 +138,7 @@ let lang = "zh", msg = "hint", seen = false, playing = false, busy = false;
 try { lang = localStorage.getItem("tree-lang") === "en" ? "en" : "zh"; } catch {}
 function words() {
   const t = TEXT[lang];
-  for (const id of ["fist", "palm", "pinch", "lang", "again", "close"]) $(id).textContent = t[id];
+  for (const id of ["fist", "palm", "pinch", "lang"]) $(id).textContent = t[id];
   $("go").textContent = busy ? t.loading : t.go; $("go").disabled = busy;
   $("music").textContent = playing ? t.on : t.off; $("music").setAttribute("aria-pressed", playing);
   $("seen").textContent = seen ? t.yes : t.no; $("seen").className = seen ? "on" : "";
@@ -380,7 +378,7 @@ function setOpen(v) { target = v; document.body.classList.toggle("open", !!v); }
 function near(x, y, max) { let best = null; for (const n of notes) { const d = Math.hypot(n.X - x, n.Y - y); if (n.show && d < max) { max = d; best = n; } } return best; }
 const random = () => { const a = notes.filter(n => n.show && n !== picked); return a[Math.floor(Math.random() * a.length)]; };
 $("fist").onclick = gather; $("palm").onclick = scatter; $("pinch").onclick = () => openNote(random());
-$("again").onclick = () => openNote(random()); $("close").onclick = closeNote;
+$("card").onclick = closeNote; // 点卡片，或点卡片外面，都会收起来
 addEventListener("keydown", e => { if (e.key === "Escape") closeNote(); });
 
 // 鼠标和手指触屏：拖动旋转，点信封打开
