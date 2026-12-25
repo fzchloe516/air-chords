@@ -5,6 +5,12 @@
 <title>Merry Christmas</title>
 <meta name="claude:search" content="A snowy-night 3D Christmas tree made of thousands of lights. With a camera, make a fist to form the tree, open your hand to scatter it, and pinch to open a little letter with an English Christmas wish. Buttons do the same without a camera.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#060a26">
+<!-- 在 iPhone 上“添加到主屏幕”后，从图标打开就是全屏 -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Merry Christmas">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Goudy+Bookletter+1911&family=Noto+Serif+SC:wght@400;600&display=swap">
 <style>
@@ -23,6 +29,7 @@ button:hover{border-color:var(--cream)}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 /* 右上角 */
 #tools{position:fixed;top:18px;right:18px;display:flex;gap:8px}
+#full{padding:0 14px;display:grid;place-items:center}
 /* 左上角的摄像头小窗 */
 #cam{position:fixed;left:18px;top:18px;width:190px;border-radius:14px;overflow:hidden;background:var(--night);border:1px solid #ffeccb33}
 #cam video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1)}
@@ -66,7 +73,7 @@ footer>*{pointer-events:auto}
 <canvas id="fx" role="img" aria-label="Christmas tree"></canvas>
 <h1 lang="en">Merry<br> Christmas</h1>
 <div id="cam" hidden><video id="video" playsinline muted></video><div><span id="seen" role="img"></span><button id="stop" aria-label="Turn off camera">×</button></div></div>
-<div id="tools"><button id="music" aria-pressed="false"></button></div>
+<div id="tools"><button id="music" aria-pressed="false"></button><button id="full" aria-label="Full screen" hidden><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path id="fullIcon"/></svg></button></div>
 <iframe id="song" title="Anson Seabra – Christmas List (YouTube)" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" hidden></iframe>
 <footer>
   <p id="msg" role="status"></p>
@@ -454,6 +461,18 @@ fx.onpointerup = e => {
   grab = null;
 };
 fx.onpointercancel = () => { grab = null; };
+
+// 全屏按钮：浏览器支持才显示，再点一次退出（电脑上按 Esc 也可以）
+const page = document.documentElement, goFull = page.requestFullscreen || page.webkitRequestFullscreen;
+const isFull = () => document.fullscreenElement || document.webkitFullscreenElement;
+function fullIcon() {
+  $("fullIcon").setAttribute("d", isFull() ? "M7 2v5H2M11 2v5h5M7 16v-5H2M11 16v-5h5" : "M2 7V2h5M16 7V2h-5M2 11v5h5M16 11v5h-5");
+  $("full").setAttribute("aria-label", isFull() ? "Exit full screen" : "Full screen"); resize();
+}
+$("full").hidden = !goFull || !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+$("full").onclick = async () => { try { await (isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : goFull.call(page)); } catch (e) { console.warn(e); } };
+for (const n of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(n, fullIcon);
+fullIcon();
 
 // ===== 7. 手势识别 =====
 // 21 个点里：0 手腕，4 拇指尖，8 食指尖，12 中指尖，16 无名指尖，20 小指尖
