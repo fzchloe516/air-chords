@@ -48,6 +48,7 @@ footer>*{pointer-events:auto}
 #card{position:fixed;inset:0;margin:auto;width:min(86vw,500px);height:fit-content;padding:54px 38px;cursor:pointer;border-radius:6px;background:#fff6e3;color:#33200f;text-align:center;box-shadow:0 0 90px #ffcf7a88,0 30px 70px #0009}
 #card::before{content:"";position:absolute;inset:10px;border:1px solid #c79a4d;border-radius:3px;pointer-events:none}
 #wish{margin:0;font:400 clamp(27px,5.4vw,37px)/1.25 var(--title);text-wrap:balance}
+#wish:lang(zh){font:600 clamp(23px,4.6vw,31px)/1.55 var(--text)}
 @media(max-aspect-ratio:1/1){
   h1{left:0;right:0;top:124px;text-align:center;font-size:clamp(38px,11vw,72px)}
   h1 br{display:none}
@@ -78,7 +79,7 @@ footer>*{pointer-events:auto}
 
 <script>
 {
-// ===== 英文祝福语都在这里，每行一句，随便增减 =====
+// ===== 祝福语都在这里，中文英文都可以，每行一句，随便增减 =====
 const WISHES = [
   "May your days be merry, and your phone battery always full.",
   "Wishing you a warm drink, a soft blanket and nowhere to be.",
@@ -115,7 +116,25 @@ const WISHES = [
   "Merry Christmas to the one who found this little letter.",
   "May you never run out of reasons to smile.",
   "Wishing you courage for the big days and cake for the small ones.",
-  "The night is long, the lights are on, and you are loved."
+  "The night is long, the lights are on, and you are loved.",
+  "愿你平平安安，也常常有开心的理由。",
+  "愿每一年的今天，你都被好好爱着。",
+  "愿你想见的人，都能见到。",
+  "愿你今晚的袜子里，刚好装着你想要的那个梦。",
+  "天气再冷，也愿你手里有热茶，身边有人陪。",
+  "愿你走的每一步，都离喜欢的生活更近一点。",
+  "愿你笑的次数，比今晚的雪花还多。",
+  "闭上眼睛许个愿吧，圣诞老人今天上班。",
+  "愿你走夜路时有灯，迷路时有人等。",
+  "愿你爱的人都在身边，不在身边的也都平安。",
+  "愿你不用讨好谁，也能被人喜欢。",
+  "愿你钱包鼓鼓，气色红润，烦恼清零。",
+  "愿桌上饭菜冒着热气，围坐的都是想念的人。",
+  "愿你一直有喜欢的事，也一直有时间去做。",
+  "把今年的不开心交给雪橇，让它今晚全部拉走。",
+  "愿你的日子像姜饼屋，每一面都是甜的。",
+  "辛苦了这一年，愿新的一年对你温柔一点。",
+  "谢谢你出现在我的生活里，圣诞快乐！"
 ];
 
 // ===== 界面文字（只有出问题时才会显示提示） =====
@@ -351,14 +370,19 @@ function frame(now) {
 
 // ===== 6. 看祝福：每次都不一样，全部看完才会重新洗牌 =====
 let bag = [], shown = "";
+const isZh = w => /[\u4e00-\u9fff]/.test(w);
+const shuffle = list => list.map(w => [Math.random(), w]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 function nextWish() {
-  if (!bag.length) { bag = [...WISHES]; for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
-    if (bag.length > 1 && bag.at(-1) === shown) bag.reverse(); }
+  if (!bag.length) { // 中文和英文各自洗牌，再均匀地穿插在一起
+    const spread = list => shuffle(list).map((w, i) => [(i + Math.random()) / list.length, w]);
+    bag = [...spread(WISHES.filter(isZh)), ...spread(WISHES.filter(w => !isZh(w)))].sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    if (bag.length > 1 && bag.at(-1) === shown) bag.reverse();
+  }
   return shown = bag.pop();
 }
 function openNote(n) {
   n = n || notes.filter(a => a.show && a !== picked)[0] || notes[0];
-  picked = n; $("wish").textContent = nextWish(); $("card").hidden = false;
+  picked = n; $("wish").textContent = nextWish(); $("wish").lang = isZh(shown) ? "zh-CN" : "en"; $("card").hidden = false;
   // 从信封的位置飞到中间，慢慢放大
   if (!calm) $("card").animate([{ transform: `translate(${n.X - W / 2}px,${n.Y - H / 2}px) scale(.1) rotate(-14deg)`, opacity: .3 }, { transform: "none", opacity: 1 }], { duration: 650, easing: "cubic-bezier(.2,.8,.25,1)" });
 }
