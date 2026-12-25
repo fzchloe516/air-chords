@@ -134,7 +134,53 @@ const WISHES = [
   "把今年的不开心交给雪橇，让它今晚全部拉走。",
   "愿你的日子像姜饼屋，每一面都是甜的。",
   "辛苦了这一年，愿新的一年对你温柔一点。",
-  "谢谢你出现在我的生活里，圣诞快乐！"
+  "谢谢你出现在我的生活里，圣诞快乐！",
+  "May your cookies be warm and your evenings be slow.",
+  "Wishing you one perfect snowflake and a hundred perfect days.",
+  "May good news be the first thing you hear tomorrow.",
+  "You have always been a gift, no wrapping needed.",
+  "May you sing off-key and enjoy every second of it.",
+  "Wishing you a soft landing after a long year.",
+  "May the people you miss be thinking of you too.",
+  "Here's to old friends, new roads and warm socks.",
+  "May your tea stay hot and your heart stay soft.",
+  "Tonight, leave your worries out in the snow.",
+  "Wishing you the kind of joy that needs no photo.",
+  "May every candle you light bring someone closer.",
+  "Be proud of yourself tonight. You did it.",
+  "May the year ahead surprise you in the best ways.",
+  "Wishing you long talks, short queues and safe travels.",
+  "May your dreams be bigger than your to-do list.",
+  "There is a seat by the fire with your name on it.",
+  "May you be as loved as you make others feel.",
+  "Wishing you a morning with no alarm and plenty of pancakes.",
+  "May hope find you first, and stay the longest.",
+  "A little light goes a long way. Thank you for being one.",
+  "May your winter be cosy and your spring come early.",
+  "Wishing you a pocket full of luck for the new year.",
+  "However far you go, may there always be a light left on for you.",
+  "愿你出门遇绿灯，排队走最快，抽奖总有你。",
+  "愿你吃得香，睡得好，醒来又是有力气的一天。",
+  "愿好消息像雪花一样，一片接一片落到你手里。",
+  "愿你被世界温柔对待，也温柔地对待自己。",
+  "今晚不赶路，慢慢走，看看灯，看看雪。",
+  "愿你心里一直住着一个等礼物的小朋友。",
+  "愿你所有的努力，都在新的一年里开花。",
+  "如果今年有点难，那就祝你明年很简单。",
+  "愿你有人可想，有家可回，有梦可追。",
+  "送你一颗星星，放在口袋里，天黑的时候用。",
+  "愿你的热可可永远不凉，快乐永远不打烊。",
+  "愿你喜欢的歌，总在刚好的时候响起。",
+  "愿爸妈身体健康，愿你不用太早长大。",
+  "愿你遇见的每个人，都带着善意而来。",
+  "愿你明年的今天，比今天更开心。",
+  "不管你在哪里过节，都有人在惦记你。",
+  "愿你的烦恼像雪人，太阳一出来就不见了。",
+  "愿你忙的时候有收获，闲的时候有人陪。",
+  "愿你大胆去爱，也被坚定地选择。",
+  "这封信找到你了，好运也会找到你。",
+  "愿你永远有重新开始的勇气。",
+  "愿今晚的灯光，照亮你回家的路。"
 ];
 
 // ===== 界面文字（只有出问题时才会显示提示） =====
@@ -492,22 +538,35 @@ async function loop(id) {
 }
 
 // ===== 8. 背景音乐 =====
-// 官方歌词视频：Anson Seabra - Christmas List。想换歌，就换成别的 YouTube 视频编号
-const SONG_ID = "6mxfDARV9yw";
-// YouTube 只能在正式网址里播放。双击打开文件或在预览网页里，改放下面的八音盒《平安夜》
-const canEmbed = location.protocol === "https:" && !/claude/.test(location.hostname);
+// 现在放的是下面的八音盒《平安夜》：没有广告，没有视频窗，会一直循环。
+// 想换回 YouTube 的 Anson Seabra - Christmas List（可能有广告），把下一行改成 const SONG_ID = "6mxfDARV9yw";
+const SONG_ID = "";
+const canEmbed = SONG_ID && location.protocol === "https:" && !/claude/.test(location.hostname);
 // 八音盒：[音高, 拍子]
 const A = [[67,3],[69,1],[67,2],[64,6]], B = [[69,4],[69,2],[72,3],[71,1],[69,2]];
 const SONG = [...A, ...A, [74,4],[74,2],[71,6],[72,4],[72,2],[67,6], ...B, ...A, ...B, ...A, [74,4],[74,2],[77,3],[74,1],[71,2],[72,6],[76,6],[72,3],[67,1],[64,2],[67,3],[65,1],[62,2],[60,12]];
-let ac, out, timer, at = 0, note = 0;
-function ding(m, when) {
-  for (const [mul, vol, len] of [[1, .13, 1.8], [4, .028, .5]]) {
-    const o = ac.createOscillator(), v = ac.createGain(); o.frequency.value = 440 * 2 ** ((m - 57) / 12) * mul;
-    v.gain.setValueAtTime(0, when); v.gain.linearRampToValueAtTime(vol, when + .005); v.gain.exponentialRampToValueAtTime(.0001, when + len);
+// 每小节的和弦：1 = C，4 = F，5 = G，轻轻地垫在旋律下面
+const CHORD = { 1: [48, 55, 64], 4: [53, 57, 60], 5: [43, 55, 59] }, BARS = [..."111155114411441155111511"];
+const BEAT = .3, TOTAL = SONG.reduce((n, x) => n + x[1], 0) * BEAT;
+const NOTES = []; // [第几秒, 音高, 音量]
+SONG.reduce((n, [m, d]) => (NOTES.push([n * BEAT, m + 12, .2]), n + d), 0);
+BARS.forEach((c, i) => CHORD[c].forEach((m, k) => NOTES.push([(i * 6 + k * 2) * BEAT, m + 12, .055])));
+NOTES.sort((x, y) => x[0] - y[0]);
+let ac, out, timer, round = 0, note = 0;
+function ding(m, when, loud) {
+  for (const [mul, vol, len] of [[1, loud, 3.2], [4, loud * .16, .6]]) {
+    const o = ac.createOscillator(), v = ac.createGain(); o.frequency.value = 440 * 2 ** ((m - 69) / 12) * mul;
+    v.gain.setValueAtTime(0, when); v.gain.linearRampToValueAtTime(vol, when + .006); v.gain.exponentialRampToValueAtTime(.0002, when + len);
     o.connect(v).connect(out); o.start(when); o.stop(when + len);
   }
 }
-function schedule() { if (at < ac.currentTime) at = ac.currentTime + .05; while (at < ac.currentTime + 1.5) { const [m, d] = SONG[note]; ding(m, at); at += d * .3; note = (note + 1) % SONG.length; } }
+function schedule() { // 提前 1.5 秒排好音符，放完一遍接着下一遍
+  if (!round || round + NOTES[note][0] < ac.currentTime) round = ac.currentTime + .08 - NOTES[note][0];
+  while (round + NOTES[note][0] < ac.currentTime + 1.5) {
+    const [t, m, loud] = NOTES[note]; ding(m, round + t, loud);
+    if (++note === NOTES.length) { note = 0; round += TOTAL; }
+  }
+}
 async function music() {
   if (canEmbed) {
     playing = !playing; $("song").hidden = !playing; document.body.classList.toggle("song", playing);
