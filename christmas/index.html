@@ -18,7 +18,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%}
 #fx{touch-action:none;cursor:grab}
 h1{position:fixed;right:7vw;top:29vh;margin:0;font:400 clamp(52px,6.6vw,104px)/1.02 var(--title);pointer-events:none;transition:opacity .8s}
 .open h1{opacity:0}
-.open #msg{display:none}
+.open #msg[data-k=hint]{display:none}
 button{font:600 15px var(--text);color:var(--cream);cursor:pointer;min-height:44px;border:1px solid #ffeccb44;border-radius:22px;background:#0b1238cc;padding:0 18px;white-space:nowrap}
 button:hover{border-color:var(--cream)}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
@@ -32,6 +32,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #cam span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#7d87b5}
 #cam span.on::before{background:#8fe0a0}
 #stop{margin-left:auto;border:0;background:none;padding:0 14px;font-size:18px}
+/* 背景音乐的 YouTube 小窗（YouTube 要求至少 200×200，而且不能藏起来） */
+#song{position:fixed;right:18px;bottom:84px;width:290px;height:200px;border:0;border-radius:14px;background:var(--night)}
 /* 底部 */
 footer{position:fixed;left:18px;right:18px;bottom:20px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;pointer-events:none}
 footer>*{pointer-events:auto}
@@ -53,6 +55,8 @@ footer>*{pointer-events:auto}
   h1 br{display:none}
   #cam{width:112px;left:12px;top:12px}#cam div{padding-left:8px;font-size:13px}#stop{padding:0 6px}
   #tools{top:12px;right:12px}
+  #song{top:66px;bottom:auto;right:12px;width:200px}
+  .song h1,.song #msg[data-k=hint]{display:none}
   footer{left:12px;right:12px;bottom:16px;justify-content:center;text-align:center}
   footer button{padding:0 13px}
 }
@@ -64,6 +68,7 @@ footer>*{pointer-events:auto}
 <h1 lang="en">Merry<br> Christmas</h1>
 <div id="cam" hidden><video id="video" playsinline muted></video><div><span id="seen"></span><button id="stop" aria-label="关闭摄像头">×</button></div></div>
 <div id="tools"><button id="music" aria-pressed="false"></button><button id="lang"></button></div>
+<iframe id="song" title="Anson Seabra – Christmas List (YouTube)" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" hidden></iframe>
 <footer>
   <p id="msg" role="status"></p>
   <button id="go"></button>
@@ -139,7 +144,7 @@ function words() {
   $("go").textContent = busy ? t.loading : t.go; $("go").disabled = busy;
   $("music").textContent = playing ? t.on : t.off; $("music").setAttribute("aria-pressed", playing);
   $("seen").textContent = seen ? t.yes : t.no; $("seen").className = seen ? "on" : "";
-  $("msg").textContent = t[msg]; document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  $("msg").textContent = t[msg]; $("msg").dataset.k = msg; document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
 }
 $("lang").onclick = () => { lang = lang === "zh" ? "en" : "zh"; try { localStorage.setItem("tree-lang", lang); } catch {} words(); };
 words();
@@ -283,7 +288,8 @@ function resize() {
   D = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; wide = W > H;
   for (const id of ["bg", "gl", "fx"]) { $(id).width = W * D; $(id).height = H * D; }
   g.setTransform(D, 0, 0, D, 0, 0); if (gl) gl.viewport(0, 0, W * D, H * D);
-  const top = wide ? 26 : 178, bottom = wide ? 92 : 205;
+  const small2 = !wide && document.body.classList.contains("song"); // 手机上放歌时，给播放小窗让位置
+  const top = wide ? 26 : small2 ? 290 : 178, bottom = wide ? 92 : small2 ? 165 : 205;
   S = Math.min((H - top - bottom) / 640, W * .97 / 500);
   ox = W / 2; oy = top + (H - top - bottom) / 2 + 26 * S;
   ex = Math.min(W / 2 / S * 1.1, 720); ey = H / 2 / S * 1.05;
@@ -472,7 +478,12 @@ async function loop(id) {
   }
 }
 
-// ===== 8. 八音盒《平安夜》：[音高, 拍子] =====
+// ===== 8. 背景音乐 =====
+// 官方歌词视频：Anson Seabra - Christmas List。想换歌，就换成别的 YouTube 视频编号
+const SONG_ID = "6mxfDARV9yw";
+// YouTube 只能在正式网址里播放。双击打开文件或在预览网页里，改放下面的八音盒《平安夜》
+const canEmbed = location.protocol === "https:" && !/claude/.test(location.hostname);
+// 八音盒：[音高, 拍子]
 const A = [[67,3],[69,1],[67,2],[64,6]], B = [[69,4],[69,2],[72,3],[71,1],[69,2]];
 const SONG = [...A, ...A, [74,4],[74,2],[71,6],[72,4],[72,2],[67,6], ...B, ...A, ...B, ...A, [74,4],[74,2],[77,3],[74,1],[71,2],[72,6],[76,6],[72,3],[67,1],[64,2],[67,3],[65,1],[62,2],[60,12]];
 let ac, out, timer, at = 0, note = 0;
@@ -485,6 +496,12 @@ function ding(m, when) {
 }
 function schedule() { if (at < ac.currentTime) at = ac.currentTime + .05; while (at < ac.currentTime + 1.5) { const [m, d] = SONG[note]; ding(m, at); at += d * .3; note = (note + 1) % SONG.length; } }
 async function music() {
+  if (canEmbed) {
+    playing = !playing; $("song").hidden = !playing; document.body.classList.toggle("song", playing);
+    if (playing) $("song").src = `https://www.youtube-nocookie.com/embed/${SONG_ID}?autoplay=1&loop=1&playlist=${SONG_ID}&playsinline=1`;
+    else $("song").removeAttribute("src");
+    resize(); words(); return;
+  }
   if (playing) { playing = false; clearInterval(timer); ac.suspend(); words(); return; }
   try {
     if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.connect(ac.destination); }
