@@ -30,14 +30,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 /* 右上角 */
 #tools{position:fixed;top:18px;right:18px;display:flex;gap:8px}
 #full{padding:0 14px;display:grid;place-items:center}
-/* 左上角的摄像头小窗 */
-#cam{position:fixed;left:18px;top:18px;width:190px;border-radius:14px;overflow:hidden;background:var(--night);border:1px solid #ffeccb33}
-#cam video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1)}
-#cam div{display:flex;align-items:center;min-height:44px;padding-left:12px;font-size:13px}
-#cam span{white-space:nowrap}
-#cam span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#7d87b5}
-#cam span.on::before{background:#8fe0a0}
-#stop{margin-left:auto;border:0;background:none;padding:0 14px;font-size:18px}
+/* 摄像头画面不显示出来。不能用 display:none，否则 iPhone 会停止更新画面，手势就失灵了 */
+#video{position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 /* 背景音乐的 YouTube 小窗（YouTube 要求至少 200×200，而且不能藏起来） */
 #song{position:fixed;right:18px;bottom:84px;width:290px;height:200px;border:0;border-radius:14px;background:var(--night)}
 /* 底部 */
@@ -59,7 +53,6 @@ footer>*{pointer-events:auto}
 @media(max-aspect-ratio:1/1){
   h1{left:0;right:0;top:124px;text-align:center;font-size:clamp(38px,11vw,72px)}
   h1 br{display:none}
-  #cam{width:112px;left:12px;top:12px}#cam div{padding-left:8px;font-size:13px}#stop{padding:0 6px}
   #tools{top:12px;right:12px}
   #song{top:66px;bottom:auto;right:12px;width:200px}
   .song h1{display:none}
@@ -72,7 +65,7 @@ footer>*{pointer-events:auto}
 <canvas id="bg"></canvas><canvas id="gl"></canvas>
 <canvas id="fx" role="img" aria-label="Christmas tree"></canvas>
 <h1 lang="en">Merry<br> Christmas</h1>
-<div id="cam" hidden><video id="video" playsinline muted></video><div><span id="seen" role="img"></span><button id="stop" aria-label="Turn off camera">×</button></div></div>
+<video id="video" playsinline muted aria-hidden="true"></video>
 <div id="tools"><button id="music" aria-pressed="false"></button><button id="full" aria-label="Full screen" hidden><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path id="fullIcon"/></svg></button></div>
 <iframe id="song" title="Anson Seabra – Christmas List (YouTube)" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" hidden></iframe>
 <footer>
@@ -201,11 +194,10 @@ const TEXT = {
 const $ = id => document.getElementById(id);
 const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let msg = "", seen = false, playing = false, busy = false;
+let msg = "", playing = false, busy = false;
 function words() {
   $("go").textContent = busy ? "Loading…" : "Start"; $("go").disabled = busy;
   $("music").textContent = playing ? "Music on" : "Music off"; $("music").setAttribute("aria-pressed", playing);
-  $("seen").className = seen ? "on" : ""; $("seen").setAttribute("aria-label", seen ? "Hand in view" : "No hand");
   $("msg").textContent = TEXT[msg];
 }
 words();
@@ -491,7 +483,6 @@ const LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,
 const onScreen = q => ({ x: W * (.5 + (.5 - q.x) * 1.3), y: H * (.5 + (q.y - .5) * 1.3) });
 function onHands(res) {
   const lm = res.multiHandLandmarks?.[0], now = performance.now();
-  if (!!lm !== seen) { seen = !!lm; words(); }
   if (!lm) { if (!lostAt) lostAt = now; if (now - lostAt > 250) { hand = hover = lastX = null; pose = cand = ""; light3(); } return; }
   lostAt = 0; hand = lm.map(onScreen);
   const v = $("video"), r = v.videoWidth / v.videoHeight || 4 / 3;
@@ -528,15 +519,14 @@ function makeHands() {
 let stream = null, tracker = null, running = 0;
 function stopCamera() {
   running = 0; stream?.getTracks().forEach(t => t.stop()); stream = null; $("video").srcObject = null;
-  $("cam").hidden = true; $("go").hidden = false; hand = hover = lastX = null; pose = cand = ""; seen = false; light3(); words();
+  $("go").hidden = false; hand = hover = lastX = null; pose = cand = ""; light3(); words();
 }
-$("stop").onclick = () => { msg = ""; stopCamera(); };
 $("go").onclick = async () => {
   busy = true; msg = ""; words(); if (!playing) music();
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("blocked");
     stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" }, audio: false });
-    const v = $("video"); v.srcObject = stream; await v.play(); $("cam").hidden = false;
+    const v = $("video"); v.srcObject = stream; await v.play();
     if (!window.Hands) await limit(loadScript("https://cdn.jsdelivr.net/npm/").catch(() => loadScript("https://unpkg.com/")), 40000);
     tracker = tracker || makeHands(); running = Date.now();
     await limit(tracker.send({ image: v }), 90000);
